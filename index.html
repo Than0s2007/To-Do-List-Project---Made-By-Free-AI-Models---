@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>قائمة المهام الذكية</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Cairo', sans-serif;
+      transition: background-color 0.3s ease;
+    }
+    .dragging {
+      opacity: 0.4;
+      transform: scale(1.05);
+    }
+    .task-item {
+      transition: all 0.3s ease;
+    }
+    .task-item:hover {
+      transform: translateX(-5px);
+      box-shadow: 0 4px 12px rgba(168, 85, 247, 0.4);
+    }
+    @keyframes slideIn {
+      from {
+        opacity: 0;
+        transform: translateY(-20px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    .slide-in {
+      animation: slideIn 0.3s ease;
+    }
+    .light-mode {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    }
+    .dark-mode {
+      background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+    }
+    .progress-ring {
+      transition: stroke-dashoffset 0.35s;
+      transform: rotate(-90deg);
+      transform-origin: 50% 50%;
+    }
+  </style>
+</head>
+<body class="dark-mode min-h-screen flex items-center justify-center p-4">
+  <div class="w-full max-w-4xl bg-slate-800/95 backdrop-blur-xl rounded-3xl shadow-2xl p-8 border border-slate-700">
+    
+    <!-- رأس التطبيق مع الإحصائيات -->
+    <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
+      <div>
+        <h1 class="text-3xl font-bold bg-gradient-to-r from-purple-400 to-pink-500 bg-clip-text text-transparent">
+          📋 قائمة المهام الذكية
+        </h1>
+        <p class="text-slate-400 text-sm mt-1">نظم يومك واكمل مهامك بكفاءة</p>
+      </div>
+      
+      <div class="flex items-center gap-4">
+        <!-- إحصائيات سريعة -->
+        <div class="flex gap-3 text-sm">
+          <div class="bg-slate-700/50 px-3 py-2 rounded-lg">
+            <span class="text-slate-400">الكل:</span>
+            <span id="totalCount" class="text-white font-bold ml-1">0</span>
+          </div>
+          <div class="bg-green-500/20 px-3 py-2 rounded-lg">
+            <span class="text-green-400">منجز:</span>
+            <span id="completedCount" class="text-white font-bold ml-1">0</span>
+          </div>
+          <div class="bg-orange-500/20 px-3 py-2 rounded-lg">
+            <span class="text-orange-400">متبقي:</span>
+            <span id="pendingCount" class="text-white font-bold ml-1">0</span>
+          </div>
+        </div>
+        
+        <!-- مفتاح الوضع الليلي -->
+        <label class="inline-flex items-center cursor-pointer">
+          <input type="checkbox" id="themeToggle" class="sr-only peer" checked>
+          <div class="relative w-14 h-7 bg-slate-600 rounded-full peer peer-checked:bg-purple-500 transition-colors">
+            <div class="absolute top-0.5 right-0.5 w-6 h-6 bg-white rounded-full transition-transform peer-checked:translate-x-[-28px] flex items-center justify-center text-xs">
+              <span id="themeIcon">🌙</span>
+            </div>
+          </div>
+        </label>
+      </div>
+    </div>
+
+    <!-- شريط التقدم -->
+    <div class="mb-6">
+      <div class="flex justify-between items-center mb-2">
+        <span class="text-slate-400 text-sm">التقدم الكلي</span>
+        <span id="progressPercent" class="text-purple-400 font-bold">0%</span>
+      </div>
+      <div class="w-full bg-slate-700 rounded-full h-3 overflow-hidden">
+        <div id="progressBar" class="bg-gradient-to-r from-purple-500 to-pink-500 h-full rounded-full transition-all duration-500" style="width: 0%"></div>
+      </div>
+    </div>
+
+    <!-- إضافة مهمة مع أولوية -->
+    <div class="mb-6">
+      <div class="flex gap-2 mb-2">
+        <input id="taskInput" type="text" placeholder="✍️ اكتب مهمة جديدة..." 
+          class="flex-1 px-4 py-3 rounded-xl bg-slate-700/50 border border-slate-600 focus:outline-none focus:border-purple-400 focus:ring-2 focus:ring-purple-400/20 transition-all" />
+        <select id="prioritySelect" class="px-4 py-3 rounded-xl bg-slate-700/50 border border-slate-600 focus:outline-none focus:border-purple-400">
+          <option value="low">🟢 عادية</option>
+          <option value="medium">🟡 متوسطة</option>
+          <option value="high">🔴 عالية</option>
+        </select>
+        <button id="addTaskBtn" class="px-6 py-3 bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white rounded-xl font-bold transition-all transform hover:scale-105 active:scale-95">
+          ➕ إضافة
+        </button>
+      </div>
+    </div>
+
+    <!-- شريط البحث والفلاتر -->
+    <div class="flex flex-wrap gap-2 mb-6">
+      <input id="searchInput" type="text" placeholder="🔍 ابحث عن مهمة..." 
+        class="flex-1 min-w-[200px] px-4 py-2 rounded-xl bg-slate-700/50 border border-slate-600 focus:outline-none focus:border-purple-400 transition-all" />
+      <select id="filterStatus" class="px-4 py-2 rounded-xl bg-slate-700/50 border border-slate-600 focus:outline-none">
+        <option value="all">📊 الكل</option>
+        <option value="completed">✅ المنتهية</option>
+        <option value="pending">⏳ الغير منتهية</option>
+      </select>
+      <select id="filterPriority" class="px-4 py-2 rounded-xl bg-slate-700/50 border border-slate-600 focus:outline-none">
+        <option value="all">🎯 كل الأولويات</option>
+        <option value="high">🔴 عالية</option>
+        <option value="medium">🟡 متوسطة</option>
+        <option value="low">🟢 عادية</option>
+      </select>
+      <select id="sortBy" class="px-4 py-2 rounded-xl bg-slate-700/50 border border-slate-600 focus:outline-none">
+        <option value="newest">🆕 الأحدث</option>
+        <option value="oldest">🕐 الأقدم</option>
+        <option value="priority">⚡ الأولوية</option>
+        <option value="az">أ-ي</option>
+        <option value="za">ي-أ</option>
+      </select>
+      <button id="clearAllBtn" class="px-4 py-2 bg-red-500/20 hover:bg-red-500/30 text-red-400 rounded-xl transition-all">
+        🗑️ حذف الكل
+      </button>
+    </div>
+
+    <!-- قائمة المهام -->
+    <div id="emptyState" class="hidden text-center py-16">
+      <div class="text-6xl mb-4">📝</div>
+      <h3 class="text-xl text-slate-400 mb-2">لا توجد مهام حالياً</h3>
+      <p class="text-slate-500">ابدأ بإضافة مهمة جديدة أعلاه</p>
+    </div>
+    
+    <ul id="taskList" class="space-y-3 max-h-96 overflow-y-auto pr-2 custom-scrollbar"></ul>
+  </div>
+
+  <!-- نافذة تأكيد الحذف -->
+  <div id="deleteModal" class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50" onclick="closeDeleteModal(event)">
+    <div class="bg-slate-800 p-8 rounded-3xl shadow-2xl w-96 border border-slate-700 transform scale-95 transition-all" onclick="event.stopPropagation()">
+      <div class="text-center mb-6">
+        <div class="text-5xl mb-3">⚠️</div>
+        <h2 class="text-xl font-bold mb-2">تأكيد الحذف</h2>
+        <p class="text-slate-400">هل أنت متأكد من حذف هذه المهمة؟</p>
+      </div>
+      <div class="flex gap-3">
+        <button id="cancelDelete" class="flex-1 px-4 py-3 bg-slate-700 hover:bg-slate-600 rounded-xl transition-all">إلغاء</button>
+        <button id="confirmDelete" class="flex-1 px-4 py-3 bg-red-500 hover:bg-red-600 text-white rounded-xl font-bold transition-all">حذف</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast للتنبيهات -->
+  <div id="toast" class="hidden fixed bottom-6 left-1/2 transform -translate-x-1/2 bg-slate-800 text-white px-6 py-3 rounded-2xl shadow-2xl border border-slate-700 z-50 min-w-[250px] text-center"></div>
+
+  <style>
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 8px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: #1e293b;
+      border-radius: 10px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: #475569;
+      border-radius: 10px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+      background: #64748b;
+    }
+  </style>
+
+  <script>
+    const taskInput = document.getElementById('taskInput');
+    const prioritySelect = document.getElementById('prioritySelect');
+    const addTaskBtn = document.getElementById('addTaskBtn');
+    const taskList = document.getElementById('taskList');
+    const filterStatus = document.getElementById('filterStatus');
+    const filterPriority = document.getElementById('filterPriority');
+    const sortBy = document.getElementById('sortBy');
+    const searchInput = document.getElementById('searchInput');
+    const deleteModal = document.getElementById('deleteModal');
+    const confirmDelete = document.getElementById('confirmDelete');
+    const cancelDelete = document.getElementById('cancelDelete');
+    const clearAllBtn = document.getElementById('clearAllBtn');
+    const themeToggle = document.getElementById('themeToggle');
+    const themeIcon = document.getElementById('themeIcon');
+    const toast = document.getElementById('toast');
+    const emptyState = document.getElementById('emptyState');
+    const totalCount = document.getElementById('totalCount');
+    const completedCount = document.getElementById('completedCount');
+    const pendingCount = document.getElementById('pendingCount');
+    const progressBar = document.getElementById('progressBar');
+    const progressPercent = document.getElementById('progressPercent');
+
+    let tasks = [];
+    let deleteIndex = null;
+
+    // تحميل البيانات من localStorage
+    function loadTasks() {
+      const saved = window.localStorage.getItem('smartTodoTasks');
+      if (saved) {
+        try {
+          tasks = JSON.parse(saved);
+        } catch (e) {
+          tasks = [];
+        }
+      }
+    }
+
+    // حفظ المهام
+    function saveTasks() {
+      window.localStorage.setItem('smartTodoTasks', JSON.stringify(tasks));
+    }
+
+    // Toast function
+    function showToast(msg, duration = 2500) {
+      toast.textContent = msg;
+      toast.classList.remove('hidden');
+      toast.style.animation = 'slideIn 0.3s ease';
+      setTimeout(() => {
+        toast.classList.add('hidden');
+      }, duration);
+    }
+
+    // تحديث الإحصائيات
+    function updateStats() {
+      const total = tasks.length;
+      const completed = tasks.filter(t => t.completed).length;
+      const pending = total - completed;
+      const percentage = total > 0 ? Math.round((completed / total) * 100) : 0;
+
+      totalCount.textContent = total;
+      completedCount.textContent = completed;
+      pendingCount.textContent = pending;
+      progressBar.style.width = percentage + '%';
+      progressPercent.textContent = percentage + '%';
+
+      // إظهار رسالة تحفيزية عند اكتمال المهام
+      if (total > 0 && completed === total) {
+        showToast('🎉 مبروك! أنجزت كل المهام!', 3000);
+      }
+    }
+
+    // إضافة مهمة
+    function addTask() {
+      const text = taskInput.value.trim();
+      const priority = prioritySelect.value;
+      
+      if (text) {
+        const newTask = {
+          id: Date.now(),
+          text,
+          completed: false,
+          priority,
+          createdAt: new Date().toISOString()
+        };
+        
+        tasks.unshift(newTask);
+        taskInput.value = '';
+        prioritySelect.value = 'low';
+        saveTasks();
+        renderTasks();
+        showToast('✅ تم إضافة المهمة بنجاح');
+      } else {
+        showToast('⚠️ الرجاء كتابة نص المهمة');
+      }
+    }
+
+    // فلترة المهام
+    function filterTasks() {
+      let filtered = [...tasks];
+      
+      // فلترة حسب الحالة
+      if (filterStatus.value === 'completed') {
+        filtered = filtered.filter(t => t.completed);
+      } else if (filterStatus.value === 'pending') {
+        filtered = filtered.filter(t => !t.completed);
+      }
+      
+      // فلترة حسب الأولوية
+      if (filterPriority.value !== 'all') {
+        filtered = filtered.filter(t => t.priority === filterPriority.value);
+      }
+      
+      // فلترة حسب البحث
+      const searchTerm = searchInput.value.toLowerCase().trim();
+      if (searchTerm) {
+        filtered = filtered.filter(t => t.text.toLowerCase().includes(searchTerm));
+      }
+      
+      return filtered;
+    }
+
+    // ترتيب المهام
+    function sortTasks(list) {
+      const sorted = [...list];
+      
+      switch(sortBy.value) {
+        case 'newest':
+          return sorted.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+        case 'oldest':
+          return sorted.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+        case 'priority':
+          const priorityOrder = { high: 3, medium: 2, low: 1 };
+          return sorted.sort((a, b) => priorityOrder[b.priority] - priorityOrder[a.priority]);
+        case 'az':
+          return sorted.sort((a, b) => a.text.localeCompare(b.text, 'ar'));
+        case 'za':
+          return sorted.sort((a, b) => b.text.localeCompare(a.text, 'ar'));
+        default:
+          return sorted;
+      }
+    }
+
+    // الحصول على أيقونة الأولوية
+    function getPriorityIcon(priority) {
+      const icons = {
+        high: '🔴',
+        medium: '🟡',
+        low: '🟢'
+      };
+      return icons[priority] || '⚪';
+    }
+
+    // عرض المهام
+    function renderTasks() {
+      taskList.innerHTML = '';
+      const filtered = filterTasks();
+      const sorted = sortTasks(filtered);
+      
+      if (sorted.length === 0) {
+        emptyState.classList.remove('hidden');
+        taskList.classList.add('hidden');
+      } else {
+        emptyState.classList.add('hidden');
+        taskList.classList.remove('hidden');
+        
+        sorted.forEach((task) => {
+          const li = document.createElement('li');
+          li.className = `task-item slide-in flex justify-between items-center px-5 py-4 rounded-xl bg-slate-700/50 border border-slate-600 cursor-move hover:border-purple-400 ${task.completed ? 'opacity-50' : ''}`;
+          li.draggable = true;
+          li.dataset.id = task.id;
+          
+          const priorityIcon = getPriorityIcon(task.priority);
+          const checkIcon = task.completed ? '✅' : '⬜';
+          
+          li.innerHTML = `
+            <div class="flex items-center gap-3 flex-1">
+              <button onclick="toggleComplete(${task.id})" class="text-2xl hover:scale-110 transition-transform">
+                ${checkIcon}
+              </button>
+              <span class="text-lg ${task.completed ? 'line-through text-slate-500' : 'text-white'}">${task.text}</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="text-xl">${priorityIcon}</span>
+              <button onclick="editTask(${task.id})" class="text-blue-400 hover:text-blue-300 text-xl transition-colors">✏️</button>
+              <button onclick="openDeleteModal(${task.id})" class="text-red-400 hover:text-red-300 text-xl transition-colors">🗑️</button>
+            </div>
+          `;
+          
+          taskList.appendChild(li);
+          
+          // إضافة أحداث السحب والإفلات
+          li.addEventListener('dragstart', handleDragStart);
+          li.addEventListener('dragend', handleDragEnd);
+        });
+      }
+      
+      updateStats();
+    }
+
+    // سحب وإفلات
+    let draggedElement = null;
+
+    function handleDragStart(e) {
+      draggedElement = e.target;
+      e.target.classList.add('dragging');
+    }
+
+    function handleDragEnd(e) {
+      e.target.classList.remove('dragging');
+      draggedElement = null;
+    }
+
+    taskList.addEventListener('dragover', e => {
+      e.preventDefault();
+      const afterElement = getDragAfterElement(taskList, e.clientY);
+      const dragging = document.querySelector('.dragging');
+      if (dragging) {
+        if (afterElement == null) {
+          taskList.appendChild(dragging);
+        } else {
+          taskList.insertBefore(dragging, afterElement);
+        }
+      }
+    });
+
+    taskList.addEventListener('drop', e => {
+      e.preventDefault();
+      const newOrder = [...taskList.children].map(li => {
+        const id = parseInt(li.dataset.id);
+        return tasks.find(t => t.id === id);
+      }).filter(Boolean);
+      
+      tasks = newOrder;
+      saveTasks();
+      renderTasks();
+      showToast('✨ تم تحديث الترتيب');
+    });
+
+    function getDragAfterElement(container, y) {
+      const draggableElements = [...container.querySelectorAll('li:not(.dragging)')];
+      return draggableElements.reduce((closest, child) => {
+        const box = child.getBoundingClientRect();
+        const offset = y - box.top - box.height / 2;
+        if (offset < 0 && offset > closest.offset) {
+          return { offset: offset, element: child };
+        } else {
+          return closest;
+        }
+      }, { offset: Number.NEGATIVE_INFINITY }).element;
+    }
+
+    // تبديل حالة المهمة
+    function toggleComplete(id) {
+      const task = tasks.find(t => t.id === id);
+      if (task) {
+        task.completed = !task.completed;
+        saveTasks();
+        renderTasks();
+        showToast(task.completed ? '🎉 رائع! أنجزت المهمة' : '↩️ تم إلغاء الإنجاز');
+      }
+    }
+
+    // تعديل مهمة
+    function editTask(id) {
+      const task = tasks.find(t => t.id === id);
+      if (task) {
+        const newText = prompt('تعديل المهمة:', task.text);
+        if (newText && newText.trim()) {
+          task.text = newText.trim();
+          saveTasks();
+          renderTasks();
+          showToast('✏️ تم تعديل المهمة');
+        }
+      }
+    }
+
+    // فتح نافذة الحذف
+    function openDeleteModal(id) {
+      deleteIndex = id;
+      deleteModal.classList.remove('hidden');
+    }
+
+    // إغلاق نافذة الحذف
+    function closeDeleteModal(event) {
+      if (event.target === deleteModal) {
+        deleteModal.classList.add('hidden');
+        deleteIndex = null;
+      }
+    }
+
+    // تأكيد الحذف
+    confirmDelete.addEventListener('click', () => {
+      if (deleteIndex !== null) {
+        tasks = tasks.filter(t => t.id !== deleteIndex);
+        saveTasks();
+        renderTasks();
+        deleteIndex = null;
+        deleteModal.classList.add('hidden');
+        showToast('🗑️ تم حذف المهمة');
+      }
+    });
+
+    // إلغاء الحذف
+    cancelDelete.addEventListener('click', () => {
+      deleteModal.classList.add('hidden');
+      deleteIndex = null;
+    });
+
+    // حذف كل المهام
+    clearAllBtn.addEventListener('click', () => {
+      if (tasks.length === 0) {
+        showToast('⚠️ لا توجد مهام للحذف');
+        return;
+      }
+      
+      if (confirm('⚠️ هل أنت متأكد من حذف جميع المهام؟')) {
+        tasks = [];
+        saveTasks();
+        renderTasks();
+        showToast('🗑️ تم حذف جميع المهام');
+      }
+    });
+
+    // تفعيل/تعطيل الوضع الليلي
+    themeToggle.addEventListener('change', () => {
+      const isLight = !themeToggle.checked;
+      document.body.className = isLight ? 'light-mode min-h-screen flex items-center justify-center p-4' : 'dark-mode min-h-screen flex items-center justify-center p-4';
+      themeIcon.textContent = isLight ? '☀️' : '🌙';
+      showToast(isLight ? '☀️ الوضع النهاري' : '🌙 الوضع الليلي');
+    });
+
+    // إضافة مهمة بالنقر أو Enter
+    addTaskBtn.addEventListener('click', addTask);
+    taskInput.addEventListener('keypress', e => {
+      if (e.key === 'Enter') addTask();
+    });
+
+    // تحديث العرض عند تغيير الفلاتر
+    filterStatus.addEventListener('change', renderTasks);
+    filterPriority.addEventListener('change', renderTasks);
+    sortBy.addEventListener('change', renderTasks);
+    searchInput.addEventListener('input', renderTasks);
+
+    // جعل الدوال متاحة عالمياً
+    window.toggleComplete = toggleComplete;
+    window.editTask = editTask;
+    window.openDeleteModal = openDeleteModal;
+    window.closeDeleteModal = closeDeleteModal;
+
+    // تحميل وعرض المهام عند بدء التطبيق
+    loadTasks();
+    renderTasks();
+  </script>
+</body>
+</html>
